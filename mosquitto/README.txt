@@ -1,0 +1,2 @@
+Create password file locally with: docker run --rm -it -v ${PWD}/mosquitto:/mosquitto/config eclipse-mosquitto:2 mosquitto_passwd -c /mosquitto/config/passwordfile stall
+Do not submit or bake passwordfile into an image.

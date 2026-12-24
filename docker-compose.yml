@@ -1,0 +1,83 @@
+services:
+  broker:
+    image: eclipse-mosquitto:2
+    container_name: stall-broker
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/passwordfile:/mosquitto/config/passwordfile:ro
+      - broker-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -p 1883 -u \"$${MQTT_USER}\" -P \"$${MQTT_PASS}\" -t '$$SYS/broker/version' -C 1 -W 5 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
+    environment:
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASS: ${MQTT_PASS}
+    networks: [stall-net]
+    restart: unless-stopped
+
+  web:
+    image: mairanadh/stall-web:1.0.0
+    container_name: stall-web
+    ports: ["8081:8080"]
+    environment:
+      STALL_NAME: ${STALL_NAME}
+      PORT: "8080"
+      DB_PATH: /data/orders.db
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASS: ${MQTT_PASS}
+      TOPIC_PREFIX: ${TOPIC_PREFIX}
+      FRIDGE_ID: ${FRIDGE_ID}
+    volumes: [orders-data:/data]
+    depends_on:
+      broker:
+        condition: service_healthy
+    networks: [stall-net]
+    restart: unless-stopped
+
+  fridge-sim:
+    build:
+      context: ./fridge-sim
+    image: mairanadh/stall-fridge-sim:1.0.0
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASS: ${MQTT_PASS}
+      TOPIC_PREFIX: ${TOPIC_PREFIX}
+      FRIDGE_ID: ${FRIDGE_ID}
+      BASE_TEMP_C: ${BASE_TEMP_C}
+      ALERT_THRESHOLD_C: ${ALERT_THRESHOLD_C}
+      PUBLISH_INTERVAL_S: ${PUBLISH_INTERVAL_S}
+    depends_on:
+      broker:
+        condition: service_healthy
+    networks: [stall-net]
+    restart: unless-stopped
+
+  delivery-sim:
+    image: mairanadh/stall-delivery-sim:1.0.0
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASS: ${MQTT_PASS}
+      TOPIC_PREFIX: ${TOPIC_PREFIX}
+    depends_on:
+      broker:
+        condition: service_healthy
+    networks: [stall-net]
+    restart: unless-stopped
+
+networks:
+  stall-net:
+    name: stall-net
+
+volumes:
+  orders-data:
+  broker-data:
